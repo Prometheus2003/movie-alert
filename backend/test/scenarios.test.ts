@@ -135,6 +135,17 @@ test("3. search for a movie (autocomplete + filters)", async () => {
   assert.equal(up.body.length, 2);
 });
 
+test("3b. numbering styles match: 'dune 3' finds and links 'Dune: Part Three'", async () => {
+  for (const q of ["dune 3", "Dune three", "dune part iii", "dun"]) {
+    const r = await api(`/api/movies/search?q=${encodeURIComponent(q)}`);
+    assert.deepEqual(r.body.map((m: any) => m.title), ["Dune: Part Three"], q);
+  }
+  // Already watched (added in step 2): typing "Dune 3" must not create a second, never-matching entry.
+  const res = await api("/api/watchlist", { method: "POST", body: JSON.stringify({ title: "Dune 3" }) });
+  assert.equal(res.body.created, false);
+  assert.equal(res.body.item.movie.title, "Dune: Part Three");
+});
+
 test("4. add a movie that is not listed yet (by title)", async () => {
   const res = await api("/api/watchlist", { method: "POST", body: JSON.stringify({ title: "Mission: Impossible 9" }) });
   assert.equal(res.status, 201);

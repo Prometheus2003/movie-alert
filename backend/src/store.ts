@@ -120,20 +120,51 @@ export function upsertListing(list: MovieInfo[]): { newlyListed: MovieRow[]; del
   }
 }
 
+// ---------------- title matching ----------------
+// "Dune 3", "Dune: Part Three" and "DUNE PART III" are the same film: numbers, number words and
+// Roman numerals are unified and filler words dropped. Applied identically to both sides.
+const NUMBER_WORDS: Record<string, string> = {
+  one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
+  ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9",
+};
+const FILLER = new Set(["part", "chapter", "the", "a", "an", "of", "and", "vol", "volume"]);
+export function titleTokens(title: string): string[] {
+  return title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .split(/[^a-z0-9ঀ-৿]+/)
+    .filter(Boolean)
+    .map((w) => NUMBER_WORDS[w] ?? w)
+    .filter((w) => !FILLER.has(w));
+}
+/** Search: plain substring, or every typed word starts some word of the title ("dune 3", "spider man"). */
+function matchesQuery(m: MovieRow, q: string): boolean {
+  const needle = q.toLowerCase().trim();
+  if ([m.title, m.slug, m.title_bn ?? ""].some((t) => t.toLowerCase().includes(needle))) return true;
+  const qt = titleTokens(q);
+  if (!qt.length) return false;
+  const tt = [...titleTokens(m.title), ...titleTokens(m.slug)];
+  return qt.every((w) => tt.some((t) => t.startsWith(w)));
+}
+/** Same film, ignoring numbering style and filler words. */
+function sameTitle(a: string, b: string): boolean {
+  const x = titleTokens(a).join(" ");
+  return x.length > 0 && x === titleTokens(b).join(" ");
+}
+
 export function listMovies(opts: { filter?: string; q?: string; limit?: number }): MovieRow[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (opts.filter === "now") where.push("listed = 1 AND is_now_showing = 1");
   else if (opts.filter === "upcoming") where.push("listed = 1 AND is_now_showing = 0");
   else if (opts.filter !== "everything") where.push("listed = 1");
-  if (opts.q) {
-    where.push("(title LIKE ? OR slug LIKE ? OR IFNULL(title_bn,'') LIKE ?)");
-    const like = `%${opts.q.trim()}%`;
-    args.push(like, like.replace(/\s+/g, "-"), like);
-  }
   const sql = `SELECT * FROM movies ${where.length ? "WHERE " + where.join(" AND ") : ""}
-               ORDER BY listed DESC, is_now_showing DESC, IFNULL(local_release_date, release_date) ASC, title ASC LIMIT ?`;
-  return getDb().prepare(sql).all(...args, opts.limit ?? 200) as unknown as MovieRow[];
+               ORDER BY listed DESC, is_now_showing DESC, IFNULL(local_release_date, release_date) ASC, title ASC`;
+  let rows = getDb().prepare(sql).all(...args) as unknown as MovieRow[];
+  const q = opts.q?.trim();
+  if (q) rows = rows.filter((m) => matchesQuery(m, q));
+  return rows.slice(0, opts.limit ?? 200);
 }
 
 // ---------------- watchlist ----------------
@@ -159,7 +190,7 @@ export class WatchlistError extends Error {
 }
 
 /** Find the listed film a (possibly hand-typed) watchlist entry refers to. */
-export function findListedMatch(item: Pick<WatchRow, "slug_hint" | "match_key">): MovieRow | undefined {
+export function findListedMatch(item: Pick<WatchRow, "slug_hint" | "match_key" | "requested_title">): MovieRow | undefined {
   const listed = getDb().prepare("SELECT * FROM movies WHERE listed = 1").all() as unknown as MovieRow[];
   if (item.slug_hint) {
     const bySlug = listed.find((m) => m.slug === item.slug_hint);
@@ -167,6 +198,8 @@ export function findListedMatch(item: Pick<WatchRow, "slug_hint" | "match_key">)
   }
   const exact = listed.find((m) => matchKey(m.title) === item.match_key || matchKey(m.slug) === item.match_key);
   if (exact) return exact;
+  const same = listed.filter((m) => sameTitle(m.title, item.requested_title));
+  if (same.length === 1) return same[0];
   if (item.match_key.length >= 6) {
     // "Doomsday" ⊂ "Avengers: Doomsday", or the reverse. Only when unambiguous.
     const loose = listed.filter((m) => {
@@ -202,7 +235,7 @@ export function addWatch(input: { movieRowId?: number; title?: string }): { item
     return { item: getWatch(dup.id)!, created: false };
   }
   if (!movie) {
-    movie = findListedMatch({ slug_hint: null, match_key: key });
+    movie = findListedMatch({ slug_hint: null, match_key: key, requested_title: title });
     if (movie) {
       const dup2 = db.prepare("SELECT * FROM watchlist WHERE removed_at IS NULL AND movie_id = ?").get(movie.id) as WatchRow | undefined;
       if (dup2) return { item: dup2, created: false };
