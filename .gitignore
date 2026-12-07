@@ -8,6 +8,7 @@ backend/data/
 backend/dist/
 frontend/.next/
 frontend/out/
+frontend/.vercel/
 *.tsbuildinfo
 .DS_Store
 .claude/settings.local.json
