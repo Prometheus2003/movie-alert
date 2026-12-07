@@ -106,8 +106,8 @@ export function DiscoverView({ ctx }: { ctx: Ctx }) {
                   {m.watchId ? (
                     <span className="text-xs text-emerald-300">✓ Watching</span>
                   ) : (
-                    <button className="btn-ghost px-2 py-1 text-xs" disabled={ctx.locked || full || busy !== null} onClick={() => add(m)}>
-                      + Watch
+                    <button className="btn-ghost px-2 py-1 text-xs" disabled={full || busy !== null} onClick={() => (ctx.locked ? ctx.go("settings") : add(m))}>
+                      {ctx.locked ? "🔒 Unlock" : "+ Watch"}
                     </button>
                   )}
                 </li>
@@ -155,8 +155,13 @@ export function DiscoverView({ ctx }: { ctx: Ctx }) {
                     ✓ On watchlist
                   </button>
                 ) : (
-                  <button className="btn-ghost w-full py-1.5 text-xs" disabled={ctx.locked || full || busy !== null} onClick={() => add(m)}>
-                    {busy === m.rowId ? "Adding…" : "+ Add to watchlist"}
+                  <button
+                    className="btn-ghost w-full py-1.5 text-xs"
+                    disabled={full || busy !== null}
+                    onClick={() => (ctx.locked ? ctx.go("settings") : add(m))}
+                    title={ctx.locked ? "Unlock with your admin token first" : undefined}
+                  >
+                    {busy === m.rowId ? "Adding…" : ctx.locked ? "🔒 Unlock to add" : "+ Add to watchlist"}
                   </button>
                 )}
               </div>

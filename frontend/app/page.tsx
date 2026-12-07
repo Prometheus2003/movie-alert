@@ -58,7 +58,10 @@ export default function Dashboard() {
 
   const load = useCallback(async () => {
     try {
-      setState(await apiGet<State>("/api/state"));
+      const next = await apiGet<State>("/api/state");
+      // During a redeploy the previous backend version can briefly answer with an older shape.
+      if (!next?.stats || !Array.isArray(next.watchlist) || !next.settings) throw new Error("Backend is updating. Retrying…");
+      setState(next);
       setConnErr(null);
     } catch (e) {
       setConnErr((e as Error).message);
@@ -161,6 +164,15 @@ export default function Dashboard() {
         Data comes only from Star Cineplex&apos;s public website. This tool never buys tickets and never handles payment details. Not affiliated
         with Star Cineplex or any studio.
       </p>
+
+      {ctx.locked && tab !== "settings" && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-center gap-3 border-t border-gold/40 bg-[#1a1408]/95 px-4 py-3 text-sm text-gold-soft backdrop-blur">
+          🔒 View-only: unlock with your admin token to add movies and change settings.
+          <button className="btn-primary py-1.5" onClick={() => go("settings")}>
+            Unlock
+          </button>
+        </div>
+      )}
 
       <AnimatePresence>{modal && <MovieModal ctx={ctx} {...modal} onClose={() => setModal(null)} />}</AnimatePresence>
 

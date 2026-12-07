@@ -56,6 +56,7 @@ export function Controls({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Admin token (ADMIN_TOKEN)"
+            autoFocus={!token}
             className="min-w-0 flex-1 rounded-xl border border-line bg-black/30 px-3 py-2 text-sm outline-none focus:border-gold/60"
             autoComplete="current-password"
           />
