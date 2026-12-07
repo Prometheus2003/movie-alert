@@ -61,8 +61,8 @@ export interface RenderedMessage {
 }
 
 export function renderEvent(ev: ChangeEvent, movie: MovieInfo | null, page: PageVerification | null): RenderedMessage {
-  const title = esc(movie?.title ?? config.movieTitle);
-  const movieUrl = movie?.pageUrl ?? `${config.siteUrl}/movies/${config.movieSlug}`;
+  const title = esc(movie?.title ?? (typeof ev.data?.title === "string" ? ev.data.title : config.movieTitle));
+  const movieUrl = movie?.pageUrl ?? `${config.siteUrl}/movies`;
   const shows = ev.shows ?? [];
   const firstBookable = shows.find((s) => s.bookable);
   const bookBtn = firstBookable
@@ -74,8 +74,8 @@ export function renderEvent(ev: ChangeEvent, movie: MovieInfo | null, page: Page
     case "BOOKING_OPEN": {
       const first = shows[0];
       text = [
-        `🎬 <b>${title.toUpperCase()} TICKETS ARE LIVE!</b>`,
-        `🔥 Star Cineplex has started ticket sales!`,
+        `🎬 <b>MOVIE ALERT: ${title.toUpperCase()}</b>`,
+        `🔥 <b>Booking is now OPEN!</b> ${title.toUpperCase()} TICKETS ARE LIVE!`,
         ``,
         first
           ? `Cinema: <b>${esc(first.venueName)}</b>\nDate: <b>${fmtDate(first.date)}</b>\nShowtime: <b>${fmtTime(first.time)}</b> ${esc(first.format ?? "")}\nAvailability: <b>Booking Open</b>${first.availableSeats !== null ? ` (${first.availableSeats} seats)` : ""}`
@@ -92,6 +92,45 @@ export function renderEvent(ev: ChangeEvent, movie: MovieInfo | null, page: Page
       ].join("\n");
       return { text: clip(text), button: { text: "🎟️ Book now", url: first?.bookingUrl ?? movieUrl } };
     }
+    case "NEW_MOVIE_ADDED": {
+      const st = movie ? humanStatus(movie.classification, movie.isNowShowing) : "Listed";
+      text = [
+        `🚨 <b>NEW MOVIE ADDED!</b>`,
+        `<b>${title}</b> is now listed on Star Cineplex.`,
+        `Status: ${esc(st === "Coming Soon" ? "Upcoming" : st)}`,
+        movie?.localReleaseDate ? `Release (BD): ${fmtDate(movie.localReleaseDate)}` : "",
+        `Booking: ${movie?.isNowShowing ? "check the website" : "Not Open Yet"}`,
+        ``,
+        `Add it to your watchlist to get an alert when tickets become available.`,
+        `🔗 ${movieUrl}`,
+      ]
+        .filter((l, i, a) => l !== "" || a[i - 1] !== "")
+        .join("\n");
+      return { text: clip(text), button: { text: "Open on Star Cineplex", url: movieUrl } };
+    }
+    case "WATCH_ADDED": {
+      const d = ev.data ?? {};
+      const listed = Boolean(movie);
+      text = [
+        `🎬 <b>MOVIE ALERT: ${title.toUpperCase()}</b>`,
+        `👀 Now monitoring this film.`,
+        listed ? `Status: <b>${esc(humanStatus(movie!.classification, movie!.isNowShowing))}</b>` : `Not listed on Star Cineplex yet. You'll be alerted when it appears.`,
+        listed
+          ? Number(d.bookableCount)
+            ? `Booking: <b>OPEN</b> (${Number(d.bookableCount)} bookable shows)`
+            : Number(d.showCount)
+              ? `Booking: ${Number(d.showCount)} showtime(s) published, not bookable yet`
+              : `Booking: Not open yet`
+          : "",
+        listed ? `🔗 ${movieUrl}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return { text: clip(text), button: listed ? { text: "Open on Star Cineplex", url: movieUrl } : undefined };
+    }
+    case "RELEASE_DATE_ANNOUNCED":
+      text = [`📆 <b>Release date update for ${title}</b>`, esc(ev.message), `🔗 ${movieUrl}`].join("\n");
+      break;
     case "NEW_SHOWTIMES":
       text = [
         `🆕 <b>New showtimes for ${title}!</b>`,
@@ -151,7 +190,8 @@ export function renderEvent(ev: ChangeEvent, movie: MovieInfo | null, page: Page
     default:
       text = `${title}: ${esc(ev.message)}`;
   }
-  return { text: clip(text), button: bookBtn };
+  // Every per-movie alert names its film on the first line.
+  return { text: clip(`🎬 <b>MOVIE ALERT: ${title.toUpperCase()}</b>\n${text}`), button: bookBtn };
 }
 
 function clip(s: string): string {

@@ -33,6 +33,18 @@ const MOVIE_FIELDS = { id: "string", slug: "string", title: "loc", releaseClassi
 const SHOW_FIELDS = { id: "string", venueId: "string", date: "string", time: "string", status: "string" };
 const VENUE_FIELDS = { id: "string", name: "loc" };
 
+/** Pluggable data source so the engine can be tested without touching the real site. */
+export interface DataSource {
+  fetchListing(): Promise<MovieInfo[]>;
+  fetchShows(movie: Pick<MovieInfo, "id">, now: Date): Promise<ShowInfo[]>;
+  fetchVenues(): Promise<Venue[]>;
+}
+export const liveSource: DataSource = {
+  fetchListing: () => fetchActiveListing(),
+  fetchShows: (m, now) => getShows(m, now),
+  fetchVenues: async () => (await getVenues()).venues,
+};
+
 function toMovie(raw: Record<string, unknown>): MovieInfo {
   requireFields(raw, MOVIE_FIELDS, "Movie");
   return {
@@ -48,8 +60,32 @@ function toMovie(raw: Record<string, unknown>): MovieInfo {
     formats: Array.isArray(raw.formats) ? (raw.formats as string[]) : [],
     durationMinutes: typeof raw.duration === "number" ? raw.duration : null,
     pageUrl: `${config.siteUrl}/movies/${raw.slug as string}`,
+    titleBn: isObj(raw.title) ? ((raw.title as { bn?: string }).bn ?? null) : null,
+    synopsis: loc(raw.synopsis as Loc) || null,
+    posterUrl: typeof raw.posterUrl === "string" && raw.posterUrl ? raw.posterUrl : null,
+    bannerUrl: typeof raw.bannerUrl === "string" && raw.bannerUrl ? raw.bannerUrl : null,
+    trailerUrl: typeof raw.trailerUrl === "string" && raw.trailerUrl ? raw.trailerUrl : null,
+    genres: Array.isArray(raw.genres) ? (raw.genres as unknown[]).filter((g): g is string => typeof g === "string") : [],
+    language: typeof raw.language === "string" ? raw.language : null,
+    certificate: typeof raw.certificate === "string" ? raw.certificate : null,
   };
 }
+
+/**
+ * The exact list the website's Movies page shows ("Now Showing" + "Coming Soon"):
+ * GET /catalog/api/movies?listing=active&orgId=<Star Cineplex>.
+ */
+export async function fetchActiveListing(): Promise<MovieInfo[]> {
+  const list = await getJson<unknown>(
+    `${config.apiBase}/catalog/api/movies?listing=active&orgId=${encodeURIComponent(config.starOrgId)}`,
+  );
+  if (!Array.isArray(list)) throw new MonitorError("Movie listing is no longer a list; site structure may have changed", "structure");
+  // The site always lists films; an empty list means something is wrong, not "nothing is showing".
+  if (list.length === 0) throw new MonitorError("Movie listing came back empty; refusing to treat that as 'no films'", "structure");
+  return list.map((m) => toMovie(m as Record<string, unknown>));
+}
+
+export { toMovie };
 
 const matches = (m: Record<string, unknown>) =>
   movieRegex.test(loc(m.title as Loc)) || movieRegex.test(String(m.slug ?? "").replace(/-/g, " "));
@@ -109,7 +145,7 @@ export function showStartsAt(date: string, time: string): Date {
 const KNOWN_STATUSES = new Set(["Selling", "Cancelled"]);
 const warnedStatuses = new Set<string>();
 
-export async function getShows(movie: MovieInfo, now = new Date()): Promise<ShowInfo[]> {
+export async function getShows(movie: Pick<MovieInfo, "id">, now = new Date()): Promise<ShowInfo[]> {
   const raw = await getJson<unknown>(`${config.apiBase}/inventory/api/shows?movieId=${encodeURIComponent(movie.id)}`);
   if (!Array.isArray(raw)) throw new MonitorError("Showtimes response is not a list; site structure may have changed", "structure");
   const { venues, halls } = await getVenues();

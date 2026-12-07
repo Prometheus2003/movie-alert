@@ -43,7 +43,7 @@ export async function closeBrowser() {
   }
 }
 
-export async function verifyMoviePage(slug: string): Promise<PageVerification> {
+export async function verifyMoviePage(slug: string, title?: string): Promise<PageVerification> {
   const url = `${config.siteUrl}/movies/${slug}`;
   const base: PageVerification = {
     checkedAt: new Date().toISOString(),
@@ -128,7 +128,9 @@ export async function verifyMoviePage(slug: string): Promise<PageVerification> {
         error: "Blocked by Star Cineplex's Cloudflare protection from this server's network; page check skipped (not bypassed). JSON data checks are unaffected.",
       };
     }
-    const titleFound = /doomsday/i.test(data.h1) || new RegExp(config.movieMatch, "i").test(data.h1);
+    const want = title ? title.toLowerCase().replace(/[^a-z0-9]+/g, "") : "";
+    const got = data.h1.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const titleFound = want ? got.length > 0 && (got.includes(want) || want.includes(got)) : new RegExp(config.movieMatch, "i").test(data.h1);
     const structureOk = titleFound && data.section && (data.closed || data.pick || data.buttons.length > 0);
     const result: PageVerification = {
       ...base,

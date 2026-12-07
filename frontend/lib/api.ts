@@ -22,14 +22,76 @@ export interface Movie {
   id: string;
   slug: string;
   title: string;
+  titleBn?: string | null;
+  synopsis?: string | null;
+  posterUrl?: string | null;
+  bannerUrl?: string | null;
+  trailerUrl?: string | null;
+  genres?: string[];
+  language?: string | null;
+  certificate?: string | null;
   classification: string;
   bdReleaseMode: string | null;
   isNowShowing: boolean;
+  isUpcoming?: boolean;
   releaseDate: string | null;
   localReleaseDate: string | null;
   formats: string[];
   durationMinutes: number | null;
   pageUrl: string;
+}
+/** A film from the catalogue, as the Discover page sees it. */
+export interface MovieCard extends Movie {
+  rowId: number;
+  listed: boolean;
+  firstSeenAt?: string;
+  watchId: number | null;
+}
+export type JobStatus = "pending" | "not_listed" | "monitoring" | "showtimes_announced" | "tickets_available" | "error" | "paused";
+export interface NotificationPrefs {
+  enabled: boolean;
+  onListed: boolean;
+  onReleaseDate: boolean;
+  onBookingOpen: boolean;
+  onTicketsAvailable: boolean;
+  onNewShowtimes: boolean;
+  onNewBranches: boolean;
+  onAvailabilityChange: boolean;
+}
+export const PREF_LABELS: { key: Exclude<keyof NotificationPrefs, "enabled">; label: string; hint: string }[] = [
+  { key: "onListed", label: "Movie listed", hint: "Appears on (or leaves) Star Cineplex" },
+  { key: "onReleaseDate", label: "Release date", hint: "Release date announced or changed" },
+  { key: "onBookingOpen", label: "Booking opens", hint: "Advance booking goes live" },
+  { key: "onTicketsAvailable", label: "Tickets available", hint: "New bookable dates, tickets back" },
+  { key: "onNewShowtimes", label: "New showtimes", hint: "Extra shows added" },
+  { key: "onNewBranches", label: "New branches", hint: "Another cinema starts showing it" },
+  { key: "onAvailabilityChange", label: "Availability changes", hint: "Sold out / closed / cancelled" },
+];
+export interface WatchItem {
+  id: number;
+  requestedTitle: string;
+  addedAt: string;
+  paused: boolean;
+  movie: (Movie & { rowId: number; listed: boolean }) | null;
+  job: {
+    status: JobStatus;
+    lastCheckedAt: string | null;
+    lastSuccessAt: string | null;
+    consecutiveFailures: number;
+    lastError: string | null;
+    bookableCount: number | null;
+    showCount: number | null;
+    summary: string | null;
+  };
+  prefs: NotificationPrefs;
+  nextBookable: Show | null;
+}
+export interface WatchDetail extends WatchItem {
+  shows: Show[];
+  checks: { id: number; check_id: number; ok: number; status: string | null; summary: string | null; error: string | null; created_at?: string }[];
+  events: EventRow[];
+  notifications: NotificationRow[];
+  showtimeHistory: { id: number; show_id: string; change: string; status: string | null; available_seats: number | null; bookable: number; recorded_at: string }[];
 }
 export interface PageVerification {
   checkedAt: string;
@@ -75,16 +137,18 @@ export interface State {
     running: boolean;
     nextCheckAt: string | null;
     lastPage: PageVerification | null;
+    pageBlockedUntil: string | null;
     consecutiveFailures: number;
     intervalSeconds: number;
   };
   telegram: { enabled: boolean; configured: boolean };
   authRequired: boolean;
-  site: { url: string; movieUrl: string };
-  movieTitle: string;
-  snapshot: { checkedAt: string; movie: Movie | null; shows: Show[]; page: PageVerification | null } | null;
+  site: { url: string };
+  stats: { watched: number; withTickets: number; upcoming: number; errors: number; listedMovies: number; nowShowing: number };
+  watchlist: WatchItem[];
   lastCheck: CheckRow | null;
   lastSuccessfulCheck: CheckRow | null;
+  settings: { checkIntervalSeconds: number; notifyNewMovies: boolean; defaultPrefs: NotificationPrefs; maxWatchlist: number };
   preferences: Preferences;
   timeWindows: { id: string; label: string }[];
   branches: Branch[];
@@ -94,6 +158,9 @@ export interface EventRow {
   created_at: string;
   type: string;
   message: string;
+  movie_id?: number | null;
+  watch_id?: number | null;
+  movie_title?: string | null;
 }
 export interface NotificationRow {
   id: number;
@@ -105,6 +172,9 @@ export interface NotificationRow {
   attempts: number;
   last_error: string | null;
   sent_at: string | null;
+  movie_id?: number | null;
+  watch_id?: number | null;
+  movie_title?: string | null;
 }
 export interface LogRow {
   id: number;
@@ -123,9 +193,9 @@ export async function apiGet<T>(path: string, token?: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function apiPost<T>(path: string, token: string, body?: unknown): Promise<T> {
+export async function apiPost<T>(path: string, token: string, body?: unknown, method = "POST"): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -133,6 +203,9 @@ export async function apiPost<T>(path: string, token: string, body?: unknown): P
   if (!res.ok) throw new Error(json?.error ?? `HTTP ${res.status}`);
   return json as T;
 }
+
+/** Telegram HTML → plain text for previews. */
+export const stripHtml = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
 
 export const fmtTime = (hhmm: string) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -152,4 +225,13 @@ export function timeAgo(iso: string | null | undefined, now = Date.now()): strin
   if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ago`;
   return `${Math.floor(s / 86400)}d ago`;
+}
+export const apiPatch = <T,>(path: string, token: string, body: unknown) => apiPost<T>(path, token, body, "PATCH");
+export const apiDelete = <T,>(path: string, token: string) => apiPost<T>(path, token, undefined, "DELETE");
+
+export function listingLabel(m: Pick<Movie, "isNowShowing" | "classification" | "isUpcoming"> | null | undefined) {
+  if (!m) return "Not listed yet";
+  if (m.isNowShowing) return "Now Showing";
+  if (m.isUpcoming || /coming/i.test(m.classification)) return "Coming Soon";
+  return m.classification;
 }

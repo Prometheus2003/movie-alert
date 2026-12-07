@@ -27,11 +27,21 @@ export const config = {
     .filter(Boolean),
   databasePath: str("DATABASE_PATH", "./data/movie-alert.db"),
 
-  // What to watch
+  // Data source
   siteUrl: str("STAR_SITE_URL", "https://starcineplex.com").replace(/\/+$/, ""),
   apiBase: str("STAR_API_BASE", "https://api.kichole.com").replace(/\/+$/, ""),
+  /** Star Cineplex organisation id on the ticketing platform (used by the site's own listing request). */
+  starOrgId: str("STAR_ORG_ID", "0ab00001-0000-0000-0000-000000000001"),
+  /** Watchlist size cap, to keep polling polite. */
+  maxWatchlist: int("MAX_WATCHLIST", 25, 1),
+  /** Pause between per-movie showtime requests within one check round. */
+  perMovieDelayMs: int("PER_MOVIE_DELAY_MS", 750, 0),
+
+  // Legacy single-movie settings: now only used to seed the watchlist on first start / migration.
   movieSlug: str("MOVIE_SLUG", "avengers-doomsday"),
   movieTitle: str("MOVIE_TITLE", "Avengers: Doomsday"),
+  /** On a brand-new database, put MOVIE_TITLE on the watchlist (keeps the original behaviour). */
+  seedLegacyMovie: bool("SEED_LEGACY_MOVIE", true),
   /** Regex (case-insensitive) used to find the film in the catalogue if the slug changes. */
   movieMatch: str("MOVIE_MATCH_REGEX", "avengers\\W*doomsday"),
   timezoneOffset: str("SITE_UTC_OFFSET", "+06:00"),

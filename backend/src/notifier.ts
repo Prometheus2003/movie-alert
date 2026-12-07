@@ -5,6 +5,13 @@ import { sendTelegramWithRetry, telegramConfigured } from "./telegram.js";
 import { config } from "./config.js";
 import type { ChangeEvent, MovieInfo, PageVerification, ShowInfo } from "./types.js";
 
+type Sender = typeof sendTelegramWithRetry;
+let sender: Sender = sendTelegramWithRetry;
+/** Tests swap in a fake Telegram sender. */
+export function setSender(fn: Sender) {
+  sender = fn;
+}
+
 export type TimeWindow = "morning" | "afternoon" | "evening" | "night";
 export interface Preferences {
   /** Venue (branch) ids. Empty = every branch. */
@@ -39,10 +46,16 @@ const FILTERABLE = new Set(["NEW_SHOWTIMES", "NEW_DATES", "NEW_BRANCHES", "SHOWS
  * Record an event as a notification (deduplicated by key) and send it immediately.
  * Returns the notification status, or null if this exact notification was already handled.
  */
+export interface NotifyContext {
+  watchId?: number | null;
+  movieRowId?: number | null;
+}
+
 export async function notifyEvent(
   ev: ChangeEvent,
   movie: MovieInfo | null,
   page: PageVerification | null,
+  ctx: NotifyContext = {},
 ): Promise<string | null> {
   const prefs = getPreferences();
   let event = ev;
@@ -59,7 +72,7 @@ export async function notifyEvent(
     }
   }
   const msg = renderEvent(event, movie, page);
-  return queue(ev.type, ev.dedupeKey, msg, filteredOut ? "filtered" : undefined);
+  return queue(ev.type, ev.dedupeKey, msg, filteredOut ? "filtered" : undefined, ctx);
 }
 
 /** System messages (errors, recovery, structure changes). */
@@ -67,7 +80,13 @@ export async function notifySystem(type: string, dedupeKey: string, text: string
   return queue(type, dedupeKey, { text });
 }
 
-async function queue(type: string, dedupeKey: string, msg: RenderedMessage, forcedStatus?: string): Promise<string | null> {
+async function queue(
+  type: string,
+  dedupeKey: string,
+  msg: RenderedMessage,
+  forcedStatus?: string,
+  ctx: NotifyContext = {},
+): Promise<string | null> {
   const db = getDb();
   let status = forcedStatus ?? "pending";
   let lastError: string | null = forcedStatus === "filtered" ? "No shows match your preferred branches/times" : null;
@@ -77,10 +96,21 @@ async function queue(type: string, dedupeKey: string, msg: RenderedMessage, forc
   }
   const res = db
     .prepare(
-      `INSERT OR IGNORE INTO notifications (created_at, dedupe_key, type, text, button_url, button_text, status, last_error)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO notifications (created_at, dedupe_key, type, text, button_url, button_text, status, last_error, movie_id, watch_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(nowIso(), dedupeKey, type, msg.text, msg.button?.url ?? null, msg.button?.text ?? null, status, lastError);
+    .run(
+      nowIso(),
+      dedupeKey,
+      type,
+      msg.text,
+      msg.button?.url ?? null,
+      msg.button?.text ?? null,
+      status,
+      lastError,
+      ctx.movieRowId ?? null,
+      ctx.watchId ?? null,
+    );
   if (res.changes === 0) {
     log.debug("Duplicate notification skipped", { dedupeKey });
     return null;
@@ -113,10 +143,10 @@ async function deliver(id: number) {
     return;
   }
   const button = row.button_url ? { text: row.button_text ?? "Open", url: row.button_url } : undefined;
-  let r = await sendTelegramWithRetry(row.text, button);
+  let r = await sender(row.text, button);
   if (!r.ok && /parse entities|can't parse/i.test(r.error ?? "")) {
     // Malformed HTML (e.g. truncated) — fall back to plain text rather than lose the alert.
-    r = await sendTelegramWithRetry(row.text.replace(/<[^>]+>/g, ""), button);
+    r = await sender(row.text.replace(/<[^>]+>/g, ""), button);
   }
   if (r.ok) {
     db.prepare("UPDATE notifications SET status = 'sent', attempts = attempts + 1, sent_at = ?, last_error = NULL WHERE id = ?").run(

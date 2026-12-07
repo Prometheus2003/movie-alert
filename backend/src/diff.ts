@@ -44,8 +44,10 @@ export function diffSnapshots(prev: Snapshot | null, curr: Snapshot): ChangeEven
     }
     if (pm.localReleaseDate !== cm.localReleaseDate && cm.localReleaseDate) {
       events.push({
-        type: "MOVIE_STATUS_CHANGED",
-        message: `Bangladesh release date changed: ${pm.localReleaseDate ?? "not set"} → ${cm.localReleaseDate}`,
+        type: "RELEASE_DATE_ANNOUNCED",
+        message: pm.localReleaseDate
+          ? `Bangladesh release date changed: ${pm.localReleaseDate} → ${cm.localReleaseDate}`
+          : `Bangladesh release date announced: ${cm.localReleaseDate}`,
         data: { from: pm.localReleaseDate, to: cm.localReleaseDate },
         dedupeKey: `release_date:${cm.id}:${cm.localReleaseDate}`,
         notify: true,

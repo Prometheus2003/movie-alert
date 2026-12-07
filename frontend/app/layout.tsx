@@ -6,8 +6,8 @@ const display = Bebas_Neue({ subsets: ["latin"], weight: "400", variable: "--fon
 const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
-  title: "Doomsday Watch · Star Cineplex ticket monitor",
-  description: "Personal monitor for Avengers: Doomsday ticket availability at Star Cineplex Bangladesh.",
+  title: "Movie Alert · Star Cineplex ticket monitor",
+  description: "Personal multi-movie ticket availability monitor for Star Cineplex Bangladesh.",
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { themeColor: "#07070b" };
