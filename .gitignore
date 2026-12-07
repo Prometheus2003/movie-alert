@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.local
+*.db
+*.db-wal
+*.db-shm
+backend/data/
+backend/dist/
+frontend/.next/
+frontend/out/
+*.tsbuildinfo
+.DS_Store
+.claude/settings.local.json
+.env.railway

@@ -1,0 +1,17 @@
+# Run the monitoring backend 24/7 on any VPS / home server with Docker:
+#   cp backend/.env.example backend/.env   (fill it in)
+#   docker compose up -d --build
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      DATABASE_PATH: /data/movie-alert.db
+    ports:
+      - "4000:4000"
+    volumes:
+      - movie-alert-data:/data
+
+volumes:
+  movie-alert-data:

@@ -1,0 +1,36 @@
+{
+  "name": "movie-alert-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monitors Star Cineplex for Avengers: Doomsday ticket availability and sends Telegram alerts.",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "serve": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node --disable-warning=ExperimentalWarning dist/index.js",
+    "check:once": "tsx src/cli/check-once.ts",
+    "telegram:chat-id": "tsx src/cli/telegram-chat-id.ts",
+    "telegram:test": "tsx src/cli/telegram-test.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "playwright:install": "playwright install chromium"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "playwright": "^1.49.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

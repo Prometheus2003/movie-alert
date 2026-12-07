@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(200, 16, 46, 0.18), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(31, 138, 91, 0.14), transparent 60%),
+    #07070b;
+  background-attachment: fixed;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-panel/80 backdrop-blur-md;
+  }
+  .card-title {
+    @apply font-display text-2xl tracking-wide text-zinc-100;
+  }
+  .label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70;
+  }
+  .btn-primary {
+    @apply btn bg-crimson text-white shadow-glow hover:bg-crimson-soft;
+  }
+  .btn-ghost {
+    @apply btn border border-line bg-white/5 text-zinc-200 hover:bg-white/10;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm transition;
+  }
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+}
