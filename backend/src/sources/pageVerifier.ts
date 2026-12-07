@@ -108,6 +108,9 @@ export async function verifyMoviePage(slug: string): Promise<PageVerification> {
         .filter((t) => /,|cineplex|mall|tower|square|arcade|museum|centrepoint/i.test(t) && t.length < 90);
       const badge = /\b(Coming Soon|Now Showing)\b/i.exec(text.slice(0, 400))?.[1] ?? null;
       return {
+        docTitle: document.title,
+        finalUrl: location.href,
+        snippet: (text || document.body?.innerText || "").replace(/\s+/g, " ").slice(0, 240),
         h1,
         badge,
         closed: /bookings open closer to release/i.test(text),
@@ -119,7 +122,7 @@ export async function verifyMoviePage(slug: string): Promise<PageVerification> {
     });
     const titleFound = /doomsday/i.test(data.h1) || new RegExp(config.movieMatch, "i").test(data.h1);
     const structureOk = titleFound && data.section && (data.closed || data.pick || data.buttons.length > 0);
-    return {
+    const result: PageVerification = {
       ...base,
       ok: true,
       structureOk,
@@ -129,8 +132,13 @@ export async function verifyMoviePage(slug: string): Promise<PageVerification> {
       pickShowtimeCta: data.pick,
       showtimeButtons: data.buttons.slice(0, 200),
       branchesOnPage: Array.from(new Set(data.branches)).slice(0, 20),
-      error: structureOk ? null : "Movie page did not contain the expected title/booking section; layout may have changed",
+      error: structureOk
+        ? null
+        : `Movie page did not contain the expected title/booking section (title=${titleFound}, section=${data.section}, ` +
+          `bookingText=${data.closed || data.pick}, times=${data.buttons.length}). Page: "${data.docTitle}" ${data.finalUrl} | ${data.snippet}`,
     };
+    if (!result.structureOk) log.warn("Page check: unexpected content", { h1: data.h1, error: result.error });
+    return result;
   } catch (err) {
     const msg = (err as Error).message ?? String(err);
     log.warn("Page verification failed", { error: msg.slice(0, 300) });

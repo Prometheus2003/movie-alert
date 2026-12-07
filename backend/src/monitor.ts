@@ -169,9 +169,13 @@ async function handlePageFindings(snap: Snapshot) {
   const page = snap.page;
   if (!page) return;
   const day = nowIso().slice(0, 10);
+  if (!page.ok || page.structureOk) setSetting("pageStructureFailures", 0);
   if (page.ok && !page.structureOk) {
-    log.warn("Movie page structure not recognised", { error: page.error });
-    await notifySystem(
+    // One odd render (slow load, transient error page) shouldn't page you: require 2 in a row.
+    const n = getSetting<number>("pageStructureFailures", 0) + 1;
+    setSetting("pageStructureFailures", n);
+    log.warn(`Movie page structure not recognised (${n} in a row)`, { error: page.error });
+    if (n >= 2) await notifySystem(
       "STRUCTURE_CHANGED",
       `page_structure:${day}`,
       `🛠️ <b>Star Cineplex page layout changed</b>\nThe movie page no longer matches what the monitor expects:\n<code>${esc(page.error ?? "unknown")}</code>\nThe JSON data check still works; ticket alerts continue. Please review the page checker.`,
