@@ -131,6 +131,8 @@ Telegram alerts can be switched on/off from the dashboard without restarting. Wh
 
 The **backend must run on an always-on host** with a persistent disk (it holds the scheduler and the SQLite history). The dashboard is a static Next.js app, so Vercel is a good fit. Monitoring keeps running when your browser is closed.
 
+> **Auto-deploy:** once the repo is connected to Railway (Root Directory `backend`) and to Vercel (Root Directory `frontend`), every push to `main` redeploys both automatically.
+
 ### Backend on Railway (recommended)
 1. Push this repo to GitHub.
 2. Railway → **New Project → Deploy from GitHub repo** → in the service **Settings** set **Root Directory** to `backend`. Railway picks up `backend/railway.json` + `Dockerfile` (Node 22 + Chromium).
