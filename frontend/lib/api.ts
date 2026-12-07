@@ -39,6 +39,7 @@ export interface PageVerification {
   bookingsClosedNotice: boolean;
   pickShowtimeCta: boolean;
   showtimeButtons: string[];
+  blocked?: boolean;
   error: string | null;
 }
 export interface CheckRow {

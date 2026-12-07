@@ -18,6 +18,7 @@ interface RuntimeState {
   timer: NodeJS.Timeout | null;
   nextCheckAt: string | null;
   lastPageCheckAt: number;
+  pageBlockedUntil: number;
   lastPage: PageVerification | null;
   lastManualCheckAt: number;
   startedAt: string;
@@ -28,6 +29,7 @@ const rt: RuntimeState = {
   timer: null,
   nextCheckAt: null,
   lastPageCheckAt: 0,
+  pageBlockedUntil: 0,
   lastPage: null,
   lastManualCheckAt: 0,
   startedAt: nowIso(),
@@ -105,7 +107,8 @@ async function doCheck(trigger: string): Promise<CheckResult> {
     const prevBookable = new Set(prev?.shows.filter((s) => s.bookable).map((s) => s.id) ?? []);
     const newlyBookable = snap.shows.some((s) => s.bookable && !prevBookable.has(s.id));
     const pageDue = Date.now() - rt.lastPageCheckAt > config.pageCheckIntervalMinutes * 60_000;
-    if (config.playwrightEnabled && snap.movie && (newlyBookable || pageDue)) {
+    const pageBlocked = Date.now() < rt.pageBlockedUntil;
+    if (config.playwrightEnabled && snap.movie && !pageBlocked && (newlyBookable || pageDue)) {
       rt.lastPageCheckAt = Date.now();
       snap.page = await verifyMoviePage(snap.movie.slug);
       rt.lastPage = snap.page;
@@ -168,6 +171,11 @@ function statusOf(s: Snapshot): MonitorStatus {
 async function handlePageFindings(snap: Snapshot) {
   const page = snap.page;
   if (!page) return;
+  if (page.blocked) {
+    rt.pageBlockedUntil = Date.now() + 6 * 3600_000;
+    log.warn("Page check blocked by the site's bot protection; pausing page checks for 6h (JSON checks continue)");
+    return;
+  }
   const day = nowIso().slice(0, 10);
   if (!page.ok || page.structureOk) setSetting("pageStructureFailures", 0);
   if (page.ok && !page.structureOk) {
@@ -222,7 +230,7 @@ async function onFailure(checkId: number, e: MonitorError) {
   // Fallback: if the JSON feed is down, look at the real page so a sale can still be caught.
   if (config.playwrightEnabled && (e.kind === "network" || e.kind === "http" || e.kind === "structure")) {
     const sinceLast = Date.now() - rt.lastPageCheckAt;
-    if (sinceLast > 5 * 60_000) {
+    if (sinceLast > 5 * 60_000 && Date.now() >= rt.pageBlockedUntil) {
       rt.lastPageCheckAt = Date.now();
       const page = await verifyMoviePage(lastSnapshot()?.movie?.slug ?? config.movieSlug);
       rt.lastPage = page;

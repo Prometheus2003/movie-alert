@@ -23,6 +23,8 @@ A personal monitor that watches **Star Cineplex Bangladesh** (https://starcinepl
 2. **detect layout changes** (every 15 min), and
 3. act as a **fallback** if the JSON API goes down (it alerts you if showtimes appear on the page).
 
+> **Cloud hosts:** Star Cineplex's Cloudflare protection blocks headless browsers coming from datacenter networks such as Railway's. When that happens the monitor marks the page check as *blocked*, does **not** try to get around it, retries it every 6 hours, and keeps working from the JSON data, which isn't blocked. The page check works from home/residential connections.
+
 A show counts as **bookable** only when the site marks it `Selling`, it hasn't started, online sales haven't closed, seats are left, and it isn't counter-only.
 
 > At the time of writing (7 Dec 2026) the site lists Avengers: Doomsday as **Coming Soon**, Bangladesh release **18 Dec 2026**, with "Bookings open closer to release". No sellable shows yet.

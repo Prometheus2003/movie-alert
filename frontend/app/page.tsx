@@ -175,7 +175,7 @@ export default function Dashboard() {
           value={!state.monitoringEnabled ? "Paused" : state.runtime.running ? "Running…" : nextIn === null ? "—" : nextIn === 0 ? "Any second" : `in ${Math.floor(nextIn / 60)}:${String(nextIn % 60).padStart(2, "0")}`}
           sub={`Every ${Math.round(state.runtime.intervalSeconds / 60)} min · ${fmtDateTime(state.runtime.nextCheckAt)}`}
         />
-        <InfoCard label="Ticket availability" value={availability.text} valueClass={availability.tone} sub={page ? `Page check: ${page.structureOk ? "layout OK" : page.error ?? "issue"}` : "Page check pending"} />
+        <InfoCard label="Ticket availability" value={availability.text} valueClass={availability.tone} sub={page ? `Page check: ${page.structureOk ? "layout OK" : page.blocked ? "blocked by site's bot protection (data checks OK)" : page.error ?? "issue"}` : "Page check pending"} />
       </div>
 
       {state.status === "error" && state.lastCheck?.error && (

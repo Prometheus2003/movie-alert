@@ -56,6 +56,8 @@ export interface PageVerification {
   pickShowtimeCta: boolean; // "Pick a showtime"
   showtimeButtons: string[]; // aria-labels like "7:10 PM 2D - Hall 5 (VIP)" for the default (first) date
   branchesOnPage: string[];
+  /** The site's bot protection (e.g. Cloudflare) refused this server. */
+  blocked?: boolean;
   error: string | null;
 }
 

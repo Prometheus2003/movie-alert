@@ -120,6 +120,14 @@ export async function verifyMoviePage(slug: string): Promise<PageVerification> {
         branches,
       };
     });
+    if (/attention required|just a moment|cloudflare/i.test(data.docTitle) || /you have been blocked|verify you are human/i.test(data.snippet)) {
+      // The site's bot protection refused this server. We do NOT try to get around it.
+      return {
+        ...base,
+        blocked: true,
+        error: "Blocked by Star Cineplex's Cloudflare protection from this server's network; page check skipped (not bypassed). JSON data checks are unaffected.",
+      };
+    }
     const titleFound = /doomsday/i.test(data.h1) || new RegExp(config.movieMatch, "i").test(data.h1);
     const structureOk = titleFound && data.section && (data.closed || data.pick || data.buttons.length > 0);
     const result: PageVerification = {
